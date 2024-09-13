@@ -1,6 +1,6 @@
 # Desert
 
-**Desert** (DEserialize SErialize TRaits) is a lightweight and extendable serialization and deserialization framework for Rust, inspired by `serde`. It aims to provide a modular and type-safe way to serialize and deserialize data structures without relying on runtime reflection, making it ideal for use in projects with strong type systems like Hypha.
+**Desert** (DEserialize SERialize Traits) is a lightweight and extendable serialization and deserialization framework for Rust, inspired by `serde`. It aims to provide a modular and type-safe way to serialize and deserialize data structures without relying on runtime reflection, making it ideal for use in projects with strong type systems like Hypha.
 
 ## Why Not `serde`?
 
