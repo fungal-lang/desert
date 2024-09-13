@@ -1,6 +1,7 @@
-# desert/Cargo.toml
 [workspace]
-members = ["desert", "desert_macros"]
-
-# Set the resolver to version 2
+members = [
+    "core",
+    "macros",
+    "integration_tests"
+]
 resolver = "2"

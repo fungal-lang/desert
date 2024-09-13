@@ -1,4 +1,4 @@
-// desert/src/desert_display.rs
+// core/src/desert_display.rs
 
 pub trait DesertDisplay {
     fn fmt(&self) -> String;

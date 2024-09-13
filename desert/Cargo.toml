@@ -1,9 +1,0 @@
-# desert/Cargo.toml
-[package]
-name = "desert"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-desert_macros = { path = "../desert_macros" }
-rand = "0.9.0-alpha.2"
