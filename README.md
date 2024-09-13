@@ -33,3 +33,40 @@ Add `desert` to your `Cargo.toml`:
 [dependencies]
 desert = { git = "https://github.com/your-username/desert" }
 desert_macros = { git = "https://github.com/your-username/desert", package = "desert_macros" }
+```
+
+Usage
+
+To use desert for serializing and deserializing your custom types, simply derive Serialize:
+
+```rust
+use desert::{Serialize, JsonSerializer};
+use std::sync::Arc;
+
+#[derive(Serialize)]
+struct MyStruct {
+    name: String,
+    age: i32,
+}
+
+fn main() {
+    let my_struct = MyStruct {
+        name: "Alice".to_string(),
+        age: 30,
+    };
+
+    // Create a new instance of JsonSerializer
+    let serializer = Arc::new(JsonSerializer::new());
+
+    // Serialize the struct immutably
+    let serialized = my_struct.serialize(&serializer);
+    
+    println!("Serialized JSON: {}", serialized);
+}
+
+
+```
+
+Contributing
+
+We welcome contributions! Please check out [How to Contribute](CONTRIBUTING.md) for more details on how to get started.
