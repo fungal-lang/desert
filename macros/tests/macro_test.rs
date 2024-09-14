@@ -92,7 +92,7 @@ impl Deserializable for TestStruct {
     }
 }
 impl Serializable for TestStruct {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         format!(
             "{{\"name\":{},\"age\":{}}}",
             serializer.serialize_string(&self.name),

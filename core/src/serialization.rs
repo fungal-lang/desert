@@ -1,16 +1,18 @@
 use crate::desert_display::DesertDisplay;
 
 pub trait Serializable {
-    fn serialize<T: Serializer>(&self, serializer: &T) -> String;
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String;
 }
 
-pub trait Deserializable: Sized {
+pub trait Deserializable {
     fn deserialize<D>(deserializer: &D, input: &str) -> Result<Self, String>
     where
-        D: Deserializer;
+        D: Deserializer,
+        Self: Sized;
 }
+
 pub trait Serializer {
-    fn serialize<T: Serializable>(&self, value: &T) -> String;
+    fn serialize<T: Serializable + ?Sized>(&self, value: &T) -> String;
 
     fn serialize_primitive<T: ToString>(&self, value: T) -> String {
         value.to_string()
@@ -37,7 +39,6 @@ pub trait Serializer {
             .collect::<String>()
     }
 }
-
 pub trait Deserializer {
     fn deserialize<T: Deserializable>(&self, input: &str) -> Result<T, String>;
 
@@ -61,31 +62,43 @@ pub trait Deserializer {
 // Implementations for Primitive Types
 
 impl Serializable for String {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         serializer.serialize_string(self)
     }
 }
 
 impl Serializable for &str {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
+        serializer.serialize_string(self)
+    }
+}
+
+impl Serializable for &String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         serializer.serialize_string(self)
     }
 }
 
 impl Serializable for i32 {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
+        serializer.serialize_primitive(*self)
+    }
+}
+
+impl Serializable for &i32 {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         serializer.serialize_primitive(*self)
     }
 }
 
 impl Serializable for bool {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         serializer.serialize_primitive(*self)
     }
 }
 
 impl Serializable for f64 {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         serializer.serialize_primitive(*self)
     }
 }

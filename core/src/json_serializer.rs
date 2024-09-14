@@ -33,7 +33,7 @@ impl JsonSerializer {
 
 // Implement `Deserializer` for `JsonSerializer`
 impl Serializer for JsonSerializer {
-    fn serialize<T: Serializable>(&self, value: &T) -> String {
+    fn serialize<T: Serializable + ?Sized>(&self, value: &T) -> String {
         value.serialize(self)
     }
 
@@ -79,7 +79,7 @@ impl Deserializer for JsonSerializer {
 
 // Generic implementation for Vec<T>
 impl<T: Serializable> Serializable for Vec<T> {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         let serialized_items: Vec<String> =
             self.iter().map(|item| serializer.serialize(item)).collect();
         format!("[{}]", serialized_items.join(", "))
@@ -97,7 +97,7 @@ impl<T: Deserializable> Deserializable for Vec<T> {
 
 // Generic implementation for Option<T>
 impl<T: Serializable> Serializable for Option<T> {
-    fn serialize<S: Serializer>(&self, serializer: &S) -> String {
+    fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
         match self {
             Some(ref value) => serializer.serialize(value),
             None => "null".to_string(),

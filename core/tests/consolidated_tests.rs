@@ -44,7 +44,7 @@ pub mod serialize_tests {
     }
 
     impl Serializable for SimpleStruct {
-        fn serialize<T: Serializer>(&self, serializer: &T) -> String {
+        fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
             format!(
                 "{{\"name\": {}, \"age\": {}}}",
                 serializer.serialize_string(&self.name),
@@ -195,7 +195,7 @@ pub mod property_based_tests {
     }
 
     impl Serializable for SimpleStruct {
-        fn serialize<T: Serializer>(&self, serializer: &T) -> String {
+        fn serialize<S: Serializer + ?Sized>(&self, serializer: &S) -> String {
             format!(
                 "{{\"name\": {}, \"age\": {}}}",
                 serializer.serialize_string(&self.name),
