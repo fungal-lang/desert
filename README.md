@@ -31,8 +31,8 @@ Add `desert` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-desert = { git = "https://github.com/your-username/desert" }
-desert_macros = { git = "https://github.com/your-username/desert", package = "desert_macros" }
+desert = { git = "https://github.com/fungal-lang/desert" }
+desert_macros = { git = "https://github.com/fungal-lang/desert", package = "desert_macros" }
 ```
 
 Usage
