@@ -239,6 +239,7 @@ mod tests {
     #[test]
     fn test_parse_error_handling() {
         #[derive(Debug, Deserialize)]
+        #[allow(dead_code)]
         struct Simple {
             name: String,
         }
@@ -261,6 +262,7 @@ mod tests {
     #[test]
     fn test_type_mismatch_error() {
         #[derive(Debug, Deserialize)]
+        #[allow(dead_code)]
         struct ExpectNumber {
             value: i32,
         }
