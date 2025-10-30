@@ -616,13 +616,13 @@ mod tests {
     fn test_parse_numbers() {
         let toml = r#"
             integer = 42
-            float = 3.14
+            float = 3.5
             negative = -10
         "#;
 
         let value = parse_toml(toml).unwrap();
         assert_eq!(value.get("integer").unwrap().as_integer(), Some(42));
-        assert_eq!(value.get("float").unwrap().as_float(), Some(3.14));
+        assert_eq!(value.get("float").unwrap().as_float(), Some(3.5));
         assert_eq!(value.get("negative").unwrap().as_integer(), Some(-10));
     }
 
