@@ -36,7 +36,7 @@ impl std::fmt::Display for SerializationError {
         match self {
             SerializationError::SerializeFailed { type_name, message } => {
                 write!(f, "Failed to serialize {}: {}", type_name, message)
-            }
+            },
             SerializationError::Io(msg) => write!(f, "IO error: {}", msg),
         }
     }
@@ -103,14 +103,14 @@ impl std::fmt::Display for DeserializationError {
                     "Invalid magic bytes: expected {:?}, found {:?}",
                     expected, found
                 )
-            }
+            },
             DeserializationError::VersionMismatch { expected, found } => {
                 write!(
                     f,
                     "Version mismatch: expected {}, found {}",
                     expected, found
                 )
-            }
+            },
             DeserializationError::UnexpectedType {
                 expected,
                 found,
@@ -121,16 +121,16 @@ impl std::fmt::Display for DeserializationError {
                     "Type mismatch at position {}: expected {}, found {}",
                     position, expected, found
                 )
-            }
+            },
             DeserializationError::MissingField { field, type_name } => {
                 write!(f, "Missing field '{}' in type {}", field, type_name)
-            }
+            },
             DeserializationError::InvalidFormat { message, position } => {
                 write!(f, "Invalid format at position {}: {}", position, message)
-            }
+            },
             DeserializationError::ParseError { type_name, message } => {
                 write!(f, "Failed to parse {}: {}", type_name, message)
-            }
+            },
             DeserializationError::UnexpectedEof {
                 expected_bytes,
                 position,
@@ -140,23 +140,23 @@ impl std::fmt::Display for DeserializationError {
                     "Unexpected end of input at position {} (expected {} more bytes)",
                     position, expected_bytes
                 )
-            }
+            },
             DeserializationError::InvalidBoolean { value, position } => {
                 write!(
                     f,
                     "Invalid boolean value {} at position {} (expected 0x00 or 0x01)",
                     value, position
                 )
-            }
+            },
             DeserializationError::InvalidUtf8 { position, message } => {
                 write!(f, "Invalid UTF-8 at position {}: {}", position, message)
-            }
+            },
             DeserializationError::VarintError(err) => {
                 write!(f, "Varint error: {}", err)
-            }
+            },
             DeserializationError::CollectionTooLarge { size, max_size } => {
                 write!(f, "Collection size {} exceeds maximum {}", size, max_size)
-            }
+            },
         }
     }
 }
@@ -178,7 +178,7 @@ pub trait BinarySerializable {
     /// Serialize this value to binary format
     ///
     /// Returns an immutable vector of bytes (aligned with Fungal philosophy).
-    /// Implementations may use Vec<u8> internally for building.
+    /// Implementations may use `Vec<u8>` internally for building.
     fn serialize_binary(&self, serializer: &mut BinarySerializer)
         -> Result<(), SerializationError>;
 }
@@ -197,7 +197,7 @@ pub trait BinaryDeserializable: Sized {
 
 /// Binary serializer that writes to an internal buffer
 ///
-/// Uses Vec<u8> internally (imperative shell) but returns im::Vector<u8>
+/// Uses `Vec<u8>` internally (imperative shell) but returns `im::Vector<u8>`
 /// (immutable, aligned with Fungal).
 pub struct BinarySerializer {
     buffer: Vec<u8>,
@@ -720,7 +720,7 @@ impl<T: BinarySerializable> BinarySerializable for Option<T> {
             Some(value) => {
                 serializer.write_u8(0x01)?;
                 value.serialize_binary(serializer)?;
-            }
+            },
         }
         Ok(())
     }
@@ -736,7 +736,7 @@ impl<T: BinaryDeserializable> BinaryDeserializable for Option<T> {
             0x01 => {
                 let value = T::deserialize_binary(deserializer)?;
                 Ok(Some(value))
-            }
+            },
             _ => Err(DeserializationError::InvalidFormat {
                 message: format!(
                     "Invalid Option tag: expected 0x00 or 0x01, found 0x{:02X}",
@@ -761,11 +761,11 @@ impl<T: BinarySerializable, E: BinarySerializable> BinarySerializable for Result
             Ok(value) => {
                 serializer.write_u8(0x00)?;
                 value.serialize_binary(serializer)?;
-            }
+            },
             Err(err) => {
                 serializer.write_u8(0x01)?;
                 err.serialize_binary(serializer)?;
-            }
+            },
         }
         Ok(())
     }
@@ -780,11 +780,11 @@ impl<T: BinaryDeserializable, E: BinaryDeserializable> BinaryDeserializable for 
             0x00 => {
                 let value = T::deserialize_binary(deserializer)?;
                 Ok(Ok(value))
-            }
+            },
             0x01 => {
                 let err = E::deserialize_binary(deserializer)?;
                 Ok(Err(err))
-            }
+            },
             _ => Err(DeserializationError::InvalidFormat {
                 message: format!(
                     "Invalid Result tag: expected 0x00 or 0x01, found 0x{:02X}",

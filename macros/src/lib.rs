@@ -97,7 +97,7 @@ fn serialize_enum<'a>(
                         format!("{{ \"{}\": {{ {} }} }}", #variant_str, fields)
                     }
                 }
-            }
+            },
 
             Fields::Unnamed(fields) => {
                 let field_indices = (0..fields.unnamed.len()).collect::<Vec<_>>();
@@ -113,14 +113,14 @@ fn serialize_enum<'a>(
                         format!("{{ \"{}\": [{}] }}", #variant_str, fields)
                     }
                 }
-            }
+            },
             Fields::Unit => {
                 quote! {
                     Self::#variant_name => {
                         format!("\"{}\"", #variant_str)
                     }
                 }
-            }
+            },
         }
     });
 
