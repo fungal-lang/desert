@@ -17,7 +17,7 @@ While `serde` is a mature and highly efficient serialization framework in Rust, 
 
 4. **Procedural Macros and Future Integration**: While `serde` uses procedural macros for deriving traits like `Serialize` and `Deserialize`, `desert` takes a similar but simplified approach. This allows us to experiment with different ways of implementing serialization in Rust and prepare for deeper integration into Fungal's compilation and macro system.
 
-5. **No External Dependencies by Default**: `desert` is designed to have no external dependencies by default, ensuring that it remains lightweight. While we provide optional features (like `serde` integration), the core library remains focused and lean.
+5. **Zero External Serialization Dependencies**: `desert` has zero dependencies on external serialization libraries (serde, toml, etc.), ensuring complete independence. The only external dependency is the `im` crate for immutable collections, which aligns with Fungal's immutable-first philosophy. All serialization logic is custom-built and self-contained.
 
 ## Features
 

@@ -16,11 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TomlDeserializationError` with detailed error reporting
 - 9 comprehensive tests including Cap.toml-like manifest structures
 - Compatible with `im::Vector` and `im::HashMap` (Fungal-aligned)
-- Uses `toml` crate internally (will be replaced with custom parser for Fungal self-hosting)
+- Custom TOML parser with zero external serialization dependencies (745 lines, 10 tests)
+  - Supports: strings, integers, floats, booleans, arrays, tables, inline tables, array-of-tables
+  - No unsafe code, fully recursive parser
+  - Ready for Fungal porting
 
 ### Dependencies
-- Added `toml` (0.8) for TOML parsing (internal use only)
-- **REMOVED** `serde` dependency - desert is now truly independent of serde!
+- **REMOVED** `toml` crate - replaced with custom parser
+- **REMOVED** `serde` dependency - desert is now truly independent of all serialization libraries!
 
 ### Fixed
 - **CRITICAL**: Removed serde dependency that was incorrectly added
