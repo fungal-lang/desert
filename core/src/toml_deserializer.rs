@@ -19,7 +19,11 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TomlDeserializationError {
     /// Failed to parse TOML syntax
-    ParseError { message: String, line: Option<usize>, column: Option<usize> },
+    ParseError {
+        message: String,
+        line: Option<usize>,
+        column: Option<usize>,
+    },
 
     /// Required field is missing
     MissingField { field: String, type_name: String },
@@ -37,22 +41,30 @@ pub enum TomlDeserializationError {
 impl fmt::Display for TomlDeserializationError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            TomlDeserializationError::ParseError { message, line, column } => {
+            TomlDeserializationError::ParseError {
+                message,
+                line,
+                column,
+            } => {
                 write!(f, "TOML parse error: {}", message)?;
                 if let (Some(l), Some(c)) = (line, column) {
                     write!(f, " at line {}, column {}", l, c)?;
                 }
                 Ok(())
-            }
+            },
             TomlDeserializationError::MissingField { field, type_name } => {
-                write!(f, "Missing required field '{}' for type '{}'", field, type_name)
-            }
+                write!(
+                    f,
+                    "Missing required field '{}' for type '{}'",
+                    field, type_name
+                )
+            },
             TomlDeserializationError::TypeMismatch { expected, found } => {
                 write!(f, "Type mismatch: expected {}, found {}", expected, found)
-            }
+            },
             TomlDeserializationError::InvalidValue { type_name, message } => {
                 write!(f, "Invalid value for {}: {}", type_name, message)
-            }
+            },
             TomlDeserializationError::Custom(msg) => write!(f, "{}", msg),
         }
     }
@@ -241,7 +253,7 @@ mod tests {
         match result {
             Err(TomlDeserializationError::ParseError { message, .. }) => {
                 assert!(message.contains("string") || message.contains("quote"));
-            }
+            },
             _ => panic!("Expected ParseError"),
         }
     }
@@ -340,7 +352,10 @@ mod tests {
         assert_eq!(manifest.package.name, "my-project");
         assert_eq!(manifest.package.version, "0.1.0");
         assert_eq!(manifest.package.authors.len(), 1);
-        assert_eq!(manifest.package.description, Some("A test project".to_string()));
+        assert_eq!(
+            manifest.package.description,
+            Some("A test project".to_string())
+        );
 
         // Verify library target
         assert!(manifest.lib.is_some());
@@ -353,7 +368,13 @@ mod tests {
 
         // Verify dependencies
         assert_eq!(manifest.dependencies.len(), 2);
-        assert_eq!(manifest.dependencies.get("utils").unwrap().path, Some("../utils".to_string()));
-        assert_eq!(manifest.dependencies.get("helpers").unwrap().version, Some("1.0".to_string()));
+        assert_eq!(
+            manifest.dependencies.get("utils").unwrap().path,
+            Some("../utils".to_string())
+        );
+        assert_eq!(
+            manifest.dependencies.get("helpers").unwrap().version,
+            Some("1.0".to_string())
+        );
     }
 }
