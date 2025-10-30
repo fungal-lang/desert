@@ -1,6 +1,6 @@
 pub mod negative_tests {
-    use core::serialization::Deserializer;
-    use core::{Deserializable, JsonSerializer};
+    use desert::serialization::Deserializer;
+    use desert::{Deserializable, JsonSerializer};
 
     #[derive(Debug, PartialEq)]
     struct SimpleStruct {
@@ -33,9 +33,9 @@ pub mod negative_tests {
 }
 
 pub mod serialize_tests {
-    use core::json_serializer::JsonSerializer;
-    use core::serialization::Serializer;
-    use core::Serializable;
+    use desert::json_serializer::JsonSerializer;
+    use desert::serialization::Serializer;
+    use desert::Serializable;
 
     #[derive(Debug)]
     struct SimpleStruct {
@@ -68,8 +68,8 @@ pub mod serialize_tests {
 
 pub mod json_serializer_tests {
     mod serialization_tests {
-        use core::json_serializer::JsonSerializer;
-        use core::serialization::Serializer;
+        use desert::json_serializer::JsonSerializer;
+        use desert::serialization::Serializer;
 
         #[test]
         fn test_serialize_string() {
@@ -119,8 +119,8 @@ pub mod json_serializer_tests {
     }
 }
 mod deserialization_tests {
-    use core::json_serializer::JsonSerializer;
-    use core::serialization::Deserializer;
+    use desert::json_serializer::JsonSerializer;
+    use desert::serialization::Deserializer;
 
     #[test]
     fn test_deserialize_string() {
@@ -183,8 +183,8 @@ mod deserialization_tests {
 }
 
 pub mod property_based_tests {
-    use core::json_serializer::JsonSerializer;
-    use core::serialization::{Deserializable, Deserializer, Serializable, Serializer};
+    use desert::json_serializer::JsonSerializer;
+    use desert::serialization::{Deserializable, Deserializer, Serializable, Serializer};
     use rand::Rng;
     use std::iter;
 

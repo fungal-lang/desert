@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-core = { path = "../core" }
+desert = { path = "../core" }
 syn = "2.0.108"
 quote = "1.0.41"
 proc-macro2 = "1.0.103"

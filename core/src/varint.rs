@@ -13,7 +13,7 @@ use std::io::{self, Write};
 /// # Examples
 ///
 /// ```
-/// use core::varint::encode_varint;
+/// use desert::varint::encode_varint;
 ///
 /// assert_eq!(encode_varint(0), vec![0x00]);
 /// assert_eq!(encode_varint(127), vec![0x7F]);
@@ -88,7 +88,7 @@ impl std::error::Error for VarintError {}
 /// # Examples
 ///
 /// ```
-/// use core::varint::decode_varint;
+/// use desert::varint::decode_varint;
 ///
 /// assert_eq!(decode_varint(&[0x00]).unwrap(), (0, 1));
 /// assert_eq!(decode_varint(&[0x7F]).unwrap(), (127, 1));

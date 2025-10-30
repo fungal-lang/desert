@@ -1,5 +1,5 @@
-use core::serialization::Deserializer;
-use core::{Deserializable, Serializable, Serializer};
+use desert::serialization::Deserializer;
+use desert::{Deserializable, Serializable, Serializer};
 
 #[derive(PartialEq, Debug)]
 struct TestStruct {
