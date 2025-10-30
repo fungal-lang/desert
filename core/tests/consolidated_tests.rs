@@ -95,8 +95,8 @@ pub mod json_serializer_tests {
         #[test]
         fn test_serialize_f64() {
             let serializer = JsonSerializer::new();
-            assert_eq!(serializer.serialize(&3.14), "3.14");
-            assert_eq!(serializer.serialize(&-3.14), "-3.14");
+            assert_eq!(serializer.serialize(&12.5), "12.5");
+            assert_eq!(serializer.serialize(&-12.5), "-12.5");
         }
 
         #[test]
@@ -146,15 +146,15 @@ mod deserialization_tests {
     #[test]
     fn test_deserialize_bool() {
         let deserializer = JsonSerializer::new();
-        assert_eq!(deserializer.deserialize::<bool>("true").unwrap(), true);
-        assert_eq!(deserializer.deserialize::<bool>("false").unwrap(), false);
+        assert!(deserializer.deserialize::<bool>("true").unwrap());
+        assert!(!deserializer.deserialize::<bool>("false").unwrap());
     }
 
     #[test]
     fn test_deserialize_f64() {
         let deserializer = JsonSerializer::new();
-        assert_eq!(deserializer.deserialize::<f64>("3.14").unwrap(), 3.14);
-        assert_eq!(deserializer.deserialize::<f64>("-3.14").unwrap(), -3.14);
+        assert_eq!(deserializer.deserialize::<f64>("12.5").unwrap(), 12.5);
+        assert_eq!(deserializer.deserialize::<f64>("-12.5").unwrap(), -12.5);
     }
 
     #[test]
@@ -236,7 +236,7 @@ pub mod property_based_tests {
                     ),
                     "age" => (
                         name,
-                        Some(deserializer.deserialize::<i32>(value).unwrap_or_else(|_| 0)),
+                        Some(deserializer.deserialize::<i32>(value).unwrap_or(0)),
                     ),
                     _ => (name, age),
                 });
@@ -250,20 +250,20 @@ pub mod property_based_tests {
 
     fn random_string(length: usize) -> String {
         iter::repeat(())
-            .map(|()| rand::thread_rng().sample(rand::distr::Alphanumeric))
+            .map(|()| rand::rng().sample(rand::distr::Alphanumeric))
             .map(char::from)
             .take(length)
             .collect()
     }
 
     fn random_simple_struct() -> SimpleStruct {
-        let name_len = rand::thread_rng().gen_range(1..=10);
-        let name = rand::thread_rng()
+        let name_len = rand::rng().random_range(1..=10);
+        let name = rand::rng()
             .sample_iter(&rand::distr::Alphanumeric)
             .take(name_len)
             .map(char::from)
             .collect();
-        let age = rand::thread_rng().gen_range(0..=100);
+        let age = rand::rng().random_range(0..=100);
         SimpleStruct { name, age }
     }
     #[test]

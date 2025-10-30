@@ -10,9 +10,9 @@ struct TestStruct {
 struct JsonSerializer;
 
 impl Serializer for JsonSerializer {
-    fn serialize<T: ?Sized>(&self, value: &T) -> String
+    fn serialize<T>(&self, value: &T) -> String
     where
-        T: Serializable,
+        T: Serializable + ?Sized,
     {
         value.serialize(self)
     }
@@ -40,9 +40,9 @@ impl Deserializer for JsonSerializer {
 }
 
 impl Serializer for &JsonSerializer {
-    fn serialize<T: ?Sized>(&self, value: &T) -> String
+    fn serialize<T>(&self, value: &T) -> String
     where
-        T: Serializable,
+        T: Serializable + ?Sized,
     {
         value.serialize(*self)
     }

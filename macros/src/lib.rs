@@ -207,7 +207,6 @@ fn deserialize_named_field(field: &Field) -> proc_macro2::TokenStream {
     }
 }
 
-
 fn generate_deserialize_impl(
     name: &syn::Ident,
     deserialize_code: proc_macro2::TokenStream,
@@ -315,13 +314,6 @@ fn deserialize_unnamed_fields(
                 Ok(Self(#(#field_values),*))
             }
         }
-    }
-}
-
-fn deserialize_unnamed_field(index: usize, field_type: &syn::Type) -> proc_macro2::TokenStream {
-    let field_index = syn::Index::from(index);
-    quote! {
-        let field_#field_index: #field_type = deserializer.deserialize::<#field_type>(values[#field_index].trim_matches('"'))?;
     }
 }
 

@@ -5,3 +5,4 @@ edition = "2018"
 
 [dependencies]
 rand = "0.9.0-alpha.2"
+im = "15.1.0"
