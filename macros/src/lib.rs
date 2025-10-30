@@ -285,15 +285,16 @@ fn deserialize_unnamed_fields(
     let deserialize_fields = (0..num_fields).map(|i| {
         let field_type = &fields[i].ty;
         let field_index = syn::Index::from(i);
+        let field_name = quote::format_ident!("field_{}", i);
         quote! {
-            let field_#field_index: #field_type = deserializer.deserialize::<#field_type>(
+            let #field_name: #field_type = deserializer.deserialize::<#field_type>(
                 values[#field_index.index].trim_matches('"'),
             )?;
         }
     });
     let field_values = (0..num_fields).map(|i| {
-        let field_index = syn::Index::from(i);
-        quote! { field_#field_index }
+        let field_name = quote::format_ident!("field_{}", i);
+        quote! { #field_name }
     });
 
     quote! {
@@ -359,15 +360,16 @@ let map: std::collections::HashMap<String, String> = parse_str_to_map(input);
                 let deserialize_fields = (0..num_fields).map(|i| {
                     let field_type = &fields.unnamed[i].ty;
                     let field_index = syn::Index::from(i);
+                    let field_name = quote::format_ident!("field_{}", i);
                     quote! {
-                        let field_#field_index: #field_type = deserializer.deserialize::<#field_type>(
+                        let #field_name: #field_type = deserializer.deserialize::<#field_type>(
                             values[#field_index.index].trim_matches('"'),
                         )?;
                     }
                 });
                 let field_values = (0..num_fields).map(|i| {
-                    let field_index = syn::Index::from(i);
-                    quote! { field_#field_index }
+                    let field_name = quote::format_ident!("field_{}", i);
+                    quote! { #field_name }
                 });
 
                 quote! {

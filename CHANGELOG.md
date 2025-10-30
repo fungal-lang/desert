@@ -9,17 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-#### TOML Deserialization (Phase 2.0)
-- Complete TOML parsing and deserialization support
-- `deserialize_toml<T>()` convenience function matching binary API pattern
+#### TOML Deserialization (Phase 2.0) - CRITICAL FIX
+- Complete TOML parsing WITHOUT requiring serde on user types
+- `parse_toml()` function returns `TomlValue` wrapper
+- `TomlValue` provides methods to extract fields without serde derives
 - `TomlDeserializationError` with detailed error reporting
-- 8 comprehensive tests including Cap.toml-like manifest structures
+- 9 comprehensive tests including Cap.toml-like manifest structures
 - Compatible with `im::Vector` and `im::HashMap` (Fungal-aligned)
-- Uses `toml` crate internally (will be replaced with custom parser for Fungal self-hosting)
+- Custom TOML parser with zero external serialization dependencies (745 lines, 10 tests)
+  - Supports: strings, integers, floats, booleans, arrays, tables, inline tables, array-of-tables
+  - No unsafe code, fully recursive parser
+  - Ready for Fungal porting
 
 ### Dependencies
-- Added `toml` (0.8) for TOML parsing
-- Added `serde` with derive feature for deserialization support
+- **REMOVED** `toml` crate - replaced with custom parser
+- **REMOVED** `serde` dependency - desert is now truly independent of all serialization libraries!
+
+### Fixed
+- **CRITICAL**: Removed serde dependency that was incorrectly added
+- Users no longer need serde derives - use desert's `TomlValue` API instead
+- Desert now properly replaces serde instead of depending on it
 
 ## [0.1.0] - 2025-10-30
 

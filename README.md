@@ -17,7 +17,7 @@ While `serde` is a mature and highly efficient serialization framework in Rust, 
 
 4. **Procedural Macros and Future Integration**: While `serde` uses procedural macros for deriving traits like `Serialize` and `Deserialize`, `desert` takes a similar but simplified approach. This allows us to experiment with different ways of implementing serialization in Rust and prepare for deeper integration into Fungal's compilation and macro system.
 
-5. **No External Dependencies by Default**: `desert` is designed to have no external dependencies by default, ensuring that it remains lightweight. While we provide optional features (like `serde` integration), the core library remains focused and lean.
+5. **Zero External Serialization Dependencies**: `desert` has zero dependencies on external serialization libraries (serde, toml, etc.), ensuring complete independence. The only external dependency is the `im` crate for immutable collections, which aligns with Fungal's immutable-first philosophy. All serialization logic is custom-built and self-contained.
 
 ## Features
 
@@ -89,26 +89,26 @@ fn main() {
 }
 ```
 
-#### TOML Deserialization (NEW!)
+#### TOML Deserialization (NEW!) - No Serde Required!
 
 ```rust
-use desert::deserialize_toml;
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-struct Config {
-    name: String,
-    version: String,
-}
+use desert::parse_toml;
 
 fn main() {
     let toml_str = r#"
+        [package]
         name = "my-project"
         version = "0.1.0"
     "#;
 
-    let config: Config = deserialize_toml(toml_str).unwrap();
-    println!("Project: {} v{}", config.name, config.version);
+    // Parse TOML without needing serde derives!
+    let value = parse_toml(toml_str).unwrap();
+    let package = value.get_required("package").unwrap();
+
+    let name = package.get_string("name").unwrap();
+    let version = package.get_string("version").unwrap();
+
+    println!("Project: {} v{}", name, version);
 }
 ```
 
