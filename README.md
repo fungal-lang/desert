@@ -26,7 +26,10 @@ While `serde` is a mature and highly efficient serialization framework in Rust, 
   - Cross-platform safe (usize/isize handled correctly)
   - Security features: collection size limits, UTF-8 validation
   - Returns `im::Vector<u8>` for immutability (Fungal-aligned)
-- **TOML Support**: Human-readable configuration format for Cap package manager
+- **TOML Support**: Human-readable configuration format
+  - **NEW**: Complete TOML deserialization (parsing)
+  - TOML serialization (writing)
+  - Ready for Cap package manager integration
 - **Trait-based Serialization and Deserialization**: Define `Serialize` and `Deserialize` traits that can be implemented for various types
 - **Procedural Macros for Auto-Derivation**: Automatically derive serialization and deserialization implementations using procedural macros
 - **Extensible Serialization Formats**: JSON, TOML, and binary formats with the ability to add more as needed
@@ -83,6 +86,29 @@ fn main() {
     let serialized = my_struct.serialize(&serializer);
 
     println!("Serialized JSON: {}", serialized);
+}
+```
+
+#### TOML Deserialization (NEW!)
+
+```rust
+use desert::deserialize_toml;
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize)]
+struct Config {
+    name: String,
+    version: String,
+}
+
+fn main() {
+    let toml_str = r#"
+        name = "my-project"
+        version = "0.1.0"
+    "#;
+
+    let config: Config = deserialize_toml(toml_str).unwrap();
+    println!("Project: {} v{}", config.name, config.version);
 }
 ```
 

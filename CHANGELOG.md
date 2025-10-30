@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+#### TOML Deserialization (Phase 2.0)
+- Complete TOML parsing and deserialization support
+- `deserialize_toml<T>()` convenience function matching binary API pattern
+- `TomlDeserializationError` with detailed error reporting
+- 8 comprehensive tests including Cap.toml-like manifest structures
+- Compatible with `im::Vector` and `im::HashMap` (Fungal-aligned)
+- Uses `toml` crate internally (will be replaced with custom parser for Fungal self-hosting)
+
+### Dependencies
+- Added `toml` (0.8) for TOML parsing
+- Added `serde` with derive feature for deserialization support
+
 ## [0.1.0] - 2025-10-30
 
 ### Added
