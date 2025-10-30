@@ -89,26 +89,26 @@ fn main() {
 }
 ```
 
-#### TOML Deserialization (NEW!)
+#### TOML Deserialization (NEW!) - No Serde Required!
 
 ```rust
-use desert::deserialize_toml;
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize)]
-struct Config {
-    name: String,
-    version: String,
-}
+use desert::parse_toml;
 
 fn main() {
     let toml_str = r#"
+        [package]
         name = "my-project"
         version = "0.1.0"
     "#;
 
-    let config: Config = deserialize_toml(toml_str).unwrap();
-    println!("Project: {} v{}", config.name, config.version);
+    // Parse TOML without needing serde derives!
+    let value = parse_toml(toml_str).unwrap();
+    let package = value.get_required("package").unwrap();
+
+    let name = package.get_string("name").unwrap();
+    let version = package.get_string("version").unwrap();
+
+    println!("Project: {} v{}", name, version);
 }
 ```
 

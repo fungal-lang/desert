@@ -10,7 +10,7 @@ pub mod utils;
 pub mod varint;
 
 pub use json_serializer::JsonSerializer;
-pub use toml_deserializer::{deserialize_toml, TomlDeserializationError};
+pub use toml_deserializer::{parse_toml, TomlDeserializationError, TomlValue};
 pub use toml_serializer::TomlSerializer;
 // Re-exporting core traits for easier access
 pub use binary::{BinaryDeserializer, BinarySerializer};

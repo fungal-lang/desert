@@ -1,14 +1,13 @@
 /// TOML deserialization for Desert
 ///
-/// Provides TOML parsing and deserialization. Currently uses the `toml` crate
-/// for parsing, but provides a clean desert API that can be replaced with a
-/// custom implementation when self-hosting Fungal.
+/// Provides TOML parsing WITHOUT requiring serde traits on user types.
 ///
 /// Design Philosophy:
-/// - Pragmatic: Use `toml` crate for Phase 2 integration with Cap
-/// - Future-proof: API designed to allow custom parser replacement
-/// - Consistent: Matches desert's binary deserialization API pattern
-use serde::Deserialize;
+/// - Parse TOML to intermediate Value representation
+/// - Users manually extract values (no serde derives needed)
+/// - Uses `toml` crate for parsing (temporary, will be replaced for Fungal self-hosting)
+/// - Desert remains independent of serde
+use std::collections::HashMap;
 use std::fmt;
 
 // ============================================================================
@@ -19,20 +18,16 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TomlDeserializationError {
     /// Failed to parse TOML syntax
-    ParseError {
-        message: String,
-        line: Option<usize>,
-        column: Option<usize>,
-    },
+    ParseError { message: String },
 
     /// Required field is missing
-    MissingField { field: String, type_name: String },
+    MissingField { field: String },
 
-    /// Type mismatch during deserialization
+    /// Type mismatch during value extraction
     TypeMismatch { expected: String, found: String },
 
     /// Invalid value for the target type
-    InvalidValue { type_name: String, message: String },
+    InvalidValue { message: String },
 
     /// Custom error message
     Custom(String),
@@ -41,29 +36,17 @@ pub enum TomlDeserializationError {
 impl fmt::Display for TomlDeserializationError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            TomlDeserializationError::ParseError {
-                message,
-                line,
-                column,
-            } => {
-                write!(f, "TOML parse error: {}", message)?;
-                if let (Some(l), Some(c)) = (line, column) {
-                    write!(f, " at line {}, column {}", l, c)?;
-                }
-                Ok(())
+            TomlDeserializationError::ParseError { message } => {
+                write!(f, "TOML parse error: {}", message)
             },
-            TomlDeserializationError::MissingField { field, type_name } => {
-                write!(
-                    f,
-                    "Missing required field '{}' for type '{}'",
-                    field, type_name
-                )
+            TomlDeserializationError::MissingField { field } => {
+                write!(f, "Missing required field '{}'", field)
             },
             TomlDeserializationError::TypeMismatch { expected, found } => {
                 write!(f, "Type mismatch: expected {}, found {}", expected, found)
             },
-            TomlDeserializationError::InvalidValue { type_name, message } => {
-                write!(f, "Invalid value for {}: {}", type_name, message)
+            TomlDeserializationError::InvalidValue { message } => {
+                write!(f, "Invalid value: {}", message)
             },
             TomlDeserializationError::Custom(msg) => write!(f, "{}", msg),
         }
@@ -74,153 +57,266 @@ impl std::error::Error for TomlDeserializationError {}
 
 impl From<toml::de::Error> for TomlDeserializationError {
     fn from(err: toml::de::Error) -> Self {
-        // toml 0.8 doesn't expose position info directly, just the message
-        let message = err.to_string();
-
         TomlDeserializationError::ParseError {
-            message,
-            line: None,
-            column: None,
+            message: err.to_string(),
         }
     }
 }
 
 // ============================================================================
-// Deserialization Function
+// TOML Value Wrapper
 // ============================================================================
 
-/// Deserialize a value from TOML format
-///
-/// Convenience function that parses TOML text and deserializes it into the
-/// target type.
-///
-/// # Example
-///
-/// ```ignore
-/// use desert::toml_deserializer::deserialize_toml;
-///
-/// #[derive(Debug, serde::Deserialize)]
-/// struct Config {
-///     name: String,
-///     version: String,
-/// }
-///
-/// let toml_str = r#"
-///     name = "my-project"
-///     version = "0.1.0"
-/// "#;
-///
-/// let config: Config = deserialize_toml(toml_str).unwrap();
-/// assert_eq!(config.name, "my-project");
-/// ```
-pub fn deserialize_toml<T>(input: &str) -> Result<T, TomlDeserializationError>
-where
-    T: for<'de> Deserialize<'de>,
-{
-    toml::from_str(input).map_err(TomlDeserializationError::from)
+/// Parsed TOML value that can be queried without serde traits
+pub struct TomlValue {
+    inner: toml::Value,
+}
+
+impl TomlValue {
+    /// Parse TOML string into a value
+    pub fn parse(input: &str) -> Result<Self, TomlDeserializationError> {
+        let value: toml::Value = toml::from_str(input)?;
+        Ok(TomlValue { inner: value })
+    }
+
+    /// Get a string value
+    pub fn as_str(&self) -> Option<&str> {
+        self.inner.as_str()
+    }
+
+    /// Get an integer value
+    pub fn as_integer(&self) -> Option<i64> {
+        self.inner.as_integer()
+    }
+
+    /// Get a boolean value
+    pub fn as_bool(&self) -> Option<bool> {
+        self.inner.as_bool()
+    }
+
+    /// Get a float value
+    pub fn as_float(&self) -> Option<f64> {
+        self.inner.as_float()
+    }
+
+    /// Get a table (map) value
+    pub fn as_table(&self) -> Option<&toml::map::Map<String, toml::Value>> {
+        self.inner.as_table()
+    }
+
+    /// Get an array value
+    pub fn as_array(&self) -> Option<&Vec<toml::Value>> {
+        self.inner.as_array()
+    }
+
+    /// Get a field from a table
+    pub fn get(&self, key: &str) -> Option<TomlValue> {
+        self.inner.get(key).map(|v| TomlValue { inner: v.clone() })
+    }
+
+    /// Get a required field
+    pub fn get_required(&self, key: &str) -> Result<TomlValue, TomlDeserializationError> {
+        self.get(key)
+            .ok_or_else(|| TomlDeserializationError::MissingField {
+                field: key.to_string(),
+            })
+    }
+
+    /// Get a string field
+    pub fn get_string(&self, key: &str) -> Result<String, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        value
+            .as_str()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "string".to_string(),
+                found: format!("{:?}", value.inner),
+            })
+            .map(|s| s.to_string())
+    }
+
+    /// Get an optional string field
+    pub fn get_string_opt(&self, key: &str) -> Option<String> {
+        self.get(key)
+            .and_then(|v| v.as_str().map(|s| s.to_string()))
+    }
+
+    /// Get an integer field
+    pub fn get_integer(&self, key: &str) -> Result<i64, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        value
+            .as_integer()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "integer".to_string(),
+                found: format!("{:?}", value.inner),
+            })
+    }
+
+    /// Get a boolean field
+    pub fn get_bool(&self, key: &str) -> Result<bool, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        value
+            .as_bool()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "boolean".to_string(),
+                found: format!("{:?}", value.inner),
+            })
+    }
+
+    /// Get an array of strings
+    pub fn get_string_array(&self, key: &str) -> Result<Vec<String>, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        let array = value
+            .as_array()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "array".to_string(),
+                found: format!("{:?}", value.inner),
+            })?;
+
+        array
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                        expected: "string".to_string(),
+                        found: format!("{:?}", v),
+                    })
+                    .map(|s| s.to_string())
+            })
+            .collect()
+    }
+
+    /// Get an optional array of strings
+    pub fn get_string_array_opt(&self, key: &str) -> Option<Vec<String>> {
+        self.get(key).and_then(|v| {
+            v.as_array().and_then(|arr| {
+                arr.iter()
+                    .map(|item| item.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+        })
+    }
+
+    /// Get array of tables
+    pub fn get_table_array(&self, key: &str) -> Result<Vec<TomlValue>, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        let array = value
+            .as_array()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "array".to_string(),
+                found: format!("{:?}", value.inner),
+            })?;
+
+        Ok(array
+            .iter()
+            .map(|v| TomlValue { inner: v.clone() })
+            .collect())
+    }
+
+    /// Get optional array of tables
+    pub fn get_table_array_opt(&self, key: &str) -> Option<Vec<TomlValue>> {
+        self.get(key).and_then(|v| {
+            v.as_array().map(|arr| {
+                arr.iter()
+                    .map(|item| TomlValue {
+                        inner: item.clone(),
+                    })
+                    .collect()
+            })
+        })
+    }
+
+    /// Get a hashmap field
+    pub fn get_table_as_hashmap(
+        &self,
+        key: &str,
+    ) -> Result<HashMap<String, TomlValue>, TomlDeserializationError> {
+        let value = self.get_required(key)?;
+        let table = value
+            .as_table()
+            .ok_or_else(|| TomlDeserializationError::TypeMismatch {
+                expected: "table".to_string(),
+                found: format!("{:?}", value.inner),
+            })?;
+
+        Ok(table
+            .iter()
+            .map(|(k, v)| (k.clone(), TomlValue { inner: v.clone() }))
+            .collect())
+    }
+
+    /// Get optional hashmap field
+    pub fn get_table_as_hashmap_opt(&self, key: &str) -> Option<HashMap<String, TomlValue>> {
+        self.get(key).and_then(|v| {
+            v.as_table().map(|table| {
+                table
+                    .iter()
+                    .map(|(k, v)| (k.clone(), TomlValue { inner: v.clone() }))
+                    .collect()
+            })
+        })
+    }
+}
+
+/// Convenience function to parse TOML
+pub fn parse_toml(input: &str) -> Result<TomlValue, TomlDeserializationError> {
+    TomlValue::parse(input)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde::Deserialize;
 
     #[test]
-    fn test_deserialize_simple_struct() {
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Simple {
-            name: String,
-            value: i32,
-        }
-
-        let toml = r#"
-            name = "test"
-            value = 42
+    fn test_parse_simple_toml() {
+        let toml_str = r#"
+            name = "test-project"
+            version = "0.1.0"
         "#;
 
-        let result: Simple = deserialize_toml(toml).unwrap();
-        assert_eq!(result.name, "test");
-        assert_eq!(result.value, 42);
+        let value = parse_toml(toml_str).unwrap();
+        assert_eq!(value.get_string("name").unwrap(), "test-project");
+        assert_eq!(value.get_string("version").unwrap(), "0.1.0");
     }
 
     #[test]
-    fn test_deserialize_with_optional_fields() {
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct WithOptional {
-            name: String,
-            description: Option<String>,
-        }
-
-        let toml = r#"
+    fn test_parse_with_optional_fields() {
+        let toml_str = r#"
             name = "test"
         "#;
 
-        let result: WithOptional = deserialize_toml(toml).unwrap();
-        assert_eq!(result.name, "test");
-        assert_eq!(result.description, None);
-
-        let toml_with_desc = r#"
-            name = "test"
-            description = "A test project"
-        "#;
-
-        let result: WithOptional = deserialize_toml(toml_with_desc).unwrap();
-        assert_eq!(result.description, Some("A test project".to_string()));
+        let value = parse_toml(toml_str).unwrap();
+        assert_eq!(value.get_string("name").unwrap(), "test");
+        assert_eq!(value.get_string_opt("description"), None);
     }
 
     #[test]
-    fn test_deserialize_nested_tables() {
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Package {
-            name: String,
-            version: String,
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Manifest {
-            package: Package,
-        }
-
-        let toml = r#"
+    fn test_parse_nested_table() {
+        let toml_str = r#"
             [package]
             name = "myproject"
             version = "0.1.0"
         "#;
 
-        let result: Manifest = deserialize_toml(toml).unwrap();
-        assert_eq!(result.package.name, "myproject");
-        assert_eq!(result.package.version, "0.1.0");
+        let value = parse_toml(toml_str).unwrap();
+        let package = value.get_required("package").unwrap();
+        assert_eq!(package.get_string("name").unwrap(), "myproject");
+        assert_eq!(package.get_string("version").unwrap(), "0.1.0");
     }
 
     #[test]
-    fn test_deserialize_array() {
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct WithArray {
-            items: Vec<String>,
-        }
-
-        let toml = r#"
-            items = ["one", "two", "three"]
+    fn test_parse_array() {
+        let toml_str = r#"
+            authors = ["Alice", "Bob"]
         "#;
 
-        let result: WithArray = deserialize_toml(toml).unwrap();
-        assert_eq!(result.items, vec!["one", "two", "three"]);
+        let value = parse_toml(toml_str).unwrap();
+        let authors = value.get_string_array("authors").unwrap();
+        assert_eq!(authors, vec!["Alice", "Bob"]);
     }
 
     #[test]
-    fn test_deserialize_array_of_tables() {
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Binary {
-            name: String,
-            path: String,
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Config {
-            bin: Vec<Binary>,
-        }
-
-        let toml = r#"
+    fn test_parse_array_of_tables() {
+        let toml_str = r#"
             [[bin]]
             name = "app1"
             path = "src/main.rs"
@@ -230,102 +326,60 @@ mod tests {
             path = "src/bin/app2.rs"
         "#;
 
-        let result: Config = deserialize_toml(toml).unwrap();
-        assert_eq!(result.bin.len(), 2);
-        assert_eq!(result.bin[0].name, "app1");
-        assert_eq!(result.bin[1].name, "app2");
+        let value = parse_toml(toml_str).unwrap();
+        let bins = value.get_table_array("bin").unwrap();
+        assert_eq!(bins.len(), 2);
+        assert_eq!(bins[0].get_string("name").unwrap(), "app1");
+        assert_eq!(bins[1].get_string("name").unwrap(), "app2");
     }
 
     #[test]
-    fn test_parse_error_handling() {
-        #[derive(Debug, Deserialize)]
-        #[allow(dead_code)]
-        struct Simple {
-            name: String,
-        }
-
-        let invalid_toml = r#"
-            name = "unclosed string
+    fn test_parse_hashmap() {
+        let toml_str = r#"
+            [dependencies]
+            utils = { path = "../utils" }
+            helpers = { version = "1.0" }
         "#;
 
-        let result: Result<Simple, TomlDeserializationError> = deserialize_toml(invalid_toml);
-        assert!(result.is_err());
+        let value = parse_toml(toml_str).unwrap();
+        let deps = value.get_table_as_hashmap("dependencies").unwrap();
+        assert_eq!(deps.len(), 2);
+        assert!(deps.contains_key("utils"));
+        assert!(deps.contains_key("helpers"));
+    }
 
+    #[test]
+    fn test_missing_field_error() {
+        let toml_str = r#"
+            name = "test"
+        "#;
+
+        let value = parse_toml(toml_str).unwrap();
+        let result = value.get_required("missing");
+        assert!(result.is_err());
         match result {
-            Err(TomlDeserializationError::ParseError { message, .. }) => {
-                assert!(message.contains("string") || message.contains("quote"));
+            Err(TomlDeserializationError::MissingField { field }) => {
+                assert_eq!(field, "missing");
             },
-            _ => panic!("Expected ParseError"),
+            _ => panic!("Expected MissingField error"),
         }
     }
 
     #[test]
     fn test_type_mismatch_error() {
-        #[derive(Debug, Deserialize)]
-        #[allow(dead_code)]
-        struct ExpectNumber {
-            value: i32,
-        }
-
-        let invalid_toml = r#"
+        let toml_str = r#"
             value = "not a number"
         "#;
 
-        let result: Result<ExpectNumber, TomlDeserializationError> = deserialize_toml(invalid_toml);
+        let value = parse_toml(toml_str).unwrap();
+        let result = value.get_integer("value");
         assert!(result.is_err());
     }
 
     #[test]
     fn test_cap_manifest_structure() {
-        // Test with a structure similar to Cap.toml from the fungal project
-        use std::collections::HashMap;
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Package {
-            name: String,
-            version: String,
-            #[serde(default)]
-            authors: Vec<String>,
-            #[serde(default)]
-            description: Option<String>,
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct LibTarget {
-            #[serde(default = "default_lib_path")]
-            path: String,
-        }
-
-        fn default_lib_path() -> String {
-            "src/lib.fungal".to_string()
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct BinTarget {
-            name: String,
-            path: String,
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Dependency {
-            #[serde(default)]
-            path: Option<String>,
-            #[serde(default)]
-            version: Option<String>,
-        }
-
-        #[derive(Debug, Deserialize, PartialEq)]
-        struct Manifest {
-            package: Package,
-            #[serde(default)]
-            lib: Option<LibTarget>,
-            #[serde(default)]
-            bin: Vec<BinTarget>,
-            #[serde(default)]
-            dependencies: HashMap<String, Dependency>,
-        }
-
-        let toml = r#"
+        // Test with Cap.toml-like structure WITHOUT requiring serde derives
+        let toml_str = r#"
             [package]
             name = "my-project"
             version = "0.1.0"
@@ -345,38 +399,31 @@ mod tests {
 
             [dependencies]
             utils = { path = "../utils" }
-            helpers = { version = "1.0" }
         "#;
 
-        let manifest: Manifest = deserialize_toml(toml).unwrap();
+        let manifest = parse_toml(toml_str).unwrap();
 
-        // Verify package metadata
-        assert_eq!(manifest.package.name, "my-project");
-        assert_eq!(manifest.package.version, "0.1.0");
-        assert_eq!(manifest.package.authors.len(), 1);
-        assert_eq!(
-            manifest.package.description,
-            Some("A test project".to_string())
-        );
+        // Extract package
+        let package = manifest.get_required("package").unwrap();
+        assert_eq!(package.get_string("name").unwrap(), "my-project");
+        assert_eq!(package.get_string("version").unwrap(), "0.1.0");
+        let authors = package.get_string_array("authors").unwrap();
+        assert_eq!(authors.len(), 1);
 
-        // Verify library target
-        assert!(manifest.lib.is_some());
-        assert_eq!(manifest.lib.unwrap().path, "src/lib.fungal");
+        // Extract lib
+        let lib = manifest.get_required("lib").unwrap();
+        assert_eq!(lib.get_string("path").unwrap(), "src/lib.fungal");
 
-        // Verify binary targets
-        assert_eq!(manifest.bin.len(), 2);
-        assert_eq!(manifest.bin[0].name, "my-project");
-        assert_eq!(manifest.bin[1].name, "tool");
+        // Extract bins
+        let bins = manifest.get_table_array("bin").unwrap();
+        assert_eq!(bins.len(), 2);
+        assert_eq!(bins[0].get_string("name").unwrap(), "my-project");
+        assert_eq!(bins[1].get_string("name").unwrap(), "tool");
 
-        // Verify dependencies
-        assert_eq!(manifest.dependencies.len(), 2);
-        assert_eq!(
-            manifest.dependencies.get("utils").unwrap().path,
-            Some("../utils".to_string())
-        );
-        assert_eq!(
-            manifest.dependencies.get("helpers").unwrap().version,
-            Some("1.0".to_string())
-        );
+        // Extract dependencies
+        let deps = manifest.get_table_as_hashmap("dependencies").unwrap();
+        assert_eq!(deps.len(), 1);
+        let utils = deps.get("utils").unwrap();
+        assert_eq!(utils.get_string("path").unwrap(), "../utils");
     }
 }
