@@ -5,6 +5,7 @@ pub mod desert_display;
 pub mod json_serializer;
 pub mod serialization;
 pub mod toml_deserializer;
+pub mod toml_parser;
 pub mod toml_serializer;
 pub mod utils;
 pub mod varint;

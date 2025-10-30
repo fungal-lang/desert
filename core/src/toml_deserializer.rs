@@ -3,10 +3,11 @@
 /// Provides TOML parsing WITHOUT requiring serde traits on user types.
 ///
 /// Design Philosophy:
-/// - Parse TOML to intermediate Value representation
+/// - Parse TOML to intermediate Value representation using custom parser
 /// - Users manually extract values (no serde derives needed)
-/// - Uses `toml` crate for parsing (temporary, will be replaced for Fungal self-hosting)
-/// - Desert remains independent of serde
+/// - Zero dependencies on external serialization libraries (serde, toml, etc.)
+/// - Desert is fully independent and will port to Fungal
+use crate::toml_parser;
 use std::collections::HashMap;
 use std::fmt;
 
@@ -55,8 +56,8 @@ impl fmt::Display for TomlDeserializationError {
 
 impl std::error::Error for TomlDeserializationError {}
 
-impl From<toml::de::Error> for TomlDeserializationError {
-    fn from(err: toml::de::Error) -> Self {
+impl From<toml_parser::TomlParseError> for TomlDeserializationError {
+    fn from(err: toml_parser::TomlParseError) -> Self {
         TomlDeserializationError::ParseError {
             message: err.to_string(),
         }
@@ -69,13 +70,13 @@ impl From<toml::de::Error> for TomlDeserializationError {
 
 /// Parsed TOML value that can be queried without serde traits
 pub struct TomlValue {
-    inner: toml::Value,
+    inner: toml_parser::TomlValue,
 }
 
 impl TomlValue {
     /// Parse TOML string into a value
     pub fn parse(input: &str) -> Result<Self, TomlDeserializationError> {
-        let value: toml::Value = toml::from_str(input)?;
+        let value = toml_parser::parse_toml(input)?;
         Ok(TomlValue { inner: value })
     }
 
@@ -100,12 +101,12 @@ impl TomlValue {
     }
 
     /// Get a table (map) value
-    pub fn as_table(&self) -> Option<&toml::map::Map<String, toml::Value>> {
+    pub fn as_table(&self) -> Option<&HashMap<String, toml_parser::TomlValue>> {
         self.inner.as_table()
     }
 
     /// Get an array value
-    pub fn as_array(&self) -> Option<&Vec<toml::Value>> {
+    pub fn as_array(&self) -> Option<&Vec<toml_parser::TomlValue>> {
         self.inner.as_array()
     }
 
