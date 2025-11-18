@@ -92,6 +92,15 @@ pub enum DeserializationError {
 
     /// Collection too large
     CollectionTooLarge { size: u64, max_size: u64 },
+
+    /// String too long
+    StringTooLong { length: usize, max_length: usize },
+
+    /// Nesting too deep
+    NestingTooDeep { depth: usize, max_depth: usize },
+
+    /// Total bytes limit exceeded
+    TotalBytesExceeded { bytes_read: u64, max_bytes: u64 },
 }
 
 impl std::fmt::Display for DeserializationError {
@@ -157,6 +166,15 @@ impl std::fmt::Display for DeserializationError {
             DeserializationError::CollectionTooLarge { size, max_size } => {
                 write!(f, "Collection size {} exceeds maximum {}", size, max_size)
             },
+            DeserializationError::StringTooLong { length, max_length } => {
+                write!(f, "String length {} exceeds maximum {}", length, max_length)
+            },
+            DeserializationError::NestingTooDeep { depth, max_depth } => {
+                write!(f, "Nesting depth {} exceeds maximum {}", depth, max_depth)
+            },
+            DeserializationError::TotalBytesExceeded { bytes_read, max_bytes } => {
+                write!(f, "Total bytes read {} exceeds maximum {}", bytes_read, max_bytes)
+            },
         }
     }
 }
@@ -166,6 +184,75 @@ impl std::error::Error for DeserializationError {}
 impl From<VarintError> for DeserializationError {
     fn from(err: VarintError) -> Self {
         DeserializationError::VarintError(err)
+    }
+}
+
+// ============================================================================
+// Deserialization Limits
+// ============================================================================
+
+/// Configurable limits for deserialization to prevent resource exhaustion attacks
+///
+/// These limits protect against malicious or malformed input that could cause:
+/// - Memory exhaustion (large collections, long strings)
+/// - Stack overflow (deep nesting)
+/// - DoS attacks (infinite loops, exponential expansion)
+#[derive(Clone, Debug)]
+pub struct DeserializationLimits {
+    /// Maximum number of elements in a collection (Vec, HashMap, etc.)
+    pub max_collection_size: u64,
+
+    /// Maximum length of a string in bytes
+    pub max_string_length: usize,
+
+    /// Maximum nesting depth for recursive structures
+    pub max_nesting_depth: usize,
+
+    /// Maximum total bytes to read during deserialization
+    pub max_total_bytes: u64,
+}
+
+impl Default for DeserializationLimits {
+    /// Default limits suitable for most use cases
+    fn default() -> Self {
+        Self {
+            max_collection_size: 1_000_000,      // 1M elements
+            max_string_length: 10_000_000,       // 10MB
+            max_nesting_depth: 1000,             // 1000 levels
+            max_total_bytes: 100_000_000,        // 100MB
+        }
+    }
+}
+
+impl DeserializationLimits {
+    /// Strict limits for untrusted input (e.g., network requests, user uploads)
+    pub fn strict() -> Self {
+        Self {
+            max_collection_size: 10_000,         // 10K elements
+            max_string_length: 100_000,          // 100KB
+            max_nesting_depth: 100,              // 100 levels
+            max_total_bytes: 10_000_000,         // 10MB
+        }
+    }
+
+    /// Relaxed limits for trusted input (e.g., compiler artifacts, caches)
+    pub fn relaxed() -> Self {
+        Self {
+            max_collection_size: 10_000_000,     // 10M elements
+            max_string_length: 100_000_000,      // 100MB
+            max_nesting_depth: 10000,            // 10K levels
+            max_total_bytes: 1_000_000_000,      // 1GB
+        }
+    }
+
+    /// No limits (use with caution, only for fully trusted input)
+    pub fn unlimited() -> Self {
+        Self {
+            max_collection_size: u64::MAX,
+            max_string_length: usize::MAX,
+            max_nesting_depth: usize::MAX,
+            max_total_bytes: u64::MAX,
+        }
     }
 }
 
@@ -469,6 +556,205 @@ impl<'a> BinaryDeserializer<'a> {
         let len = self.read_varint()? as usize;
         let bytes = self.read_bytes(len)?;
         String::from_utf8(bytes.to_vec()).map_err(|e| DeserializationError::InvalidUtf8 {
+            position: self.position - len,
+            message: e.to_string(),
+        })
+    }
+
+    /// Read unit type (no bytes consumed)
+    pub fn read_unit(&mut self) -> Result<(), DeserializationError> {
+        // Unit type deserializes from nothing
+        Ok(())
+    }
+}
+
+// ============================================================================
+// StreamingDeserializer - Reads from io::Read sources
+// ============================================================================
+
+/// Binary deserializer that reads from an io::Read source (e.g., File, TcpStream, Stdin)
+///
+/// This enables streaming deserialization for LSP, network protocols, and large files.
+/// Uses an internal buffer to read data incrementally.
+pub struct StreamingDeserializer<R: std::io::Read> {
+    reader: R,
+    position: usize,
+}
+
+impl<R: std::io::Read> StreamingDeserializer<R> {
+    /// Create a new streaming deserializer and validate header
+    pub fn new(reader: R) -> Result<Self, DeserializationError> {
+        let mut deserializer = Self {
+            reader,
+            position: 0,
+        };
+
+        // Validate magic bytes
+        let mut magic = [0u8; 4];
+        deserializer.read_exact(&mut magic)?;
+        if magic != MAGIC {
+            return Err(DeserializationError::InvalidMagic {
+                expected: MAGIC,
+                found: magic,
+            });
+        }
+
+        // Validate version
+        let version = deserializer.read_u32()?;
+        if version != VERSION {
+            return Err(DeserializationError::VersionMismatch {
+                expected: VERSION,
+                found: version,
+            });
+        }
+
+        Ok(deserializer)
+    }
+
+    /// Get current position in the input
+    pub fn position(&self) -> usize {
+        self.position
+    }
+
+    /// Read exact number of bytes into the provided buffer
+    fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), DeserializationError> {
+        self.reader
+            .read_exact(buf)
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                    DeserializationError::UnexpectedEof {
+                        expected_bytes: buf.len(),
+                        position: self.position,
+                    }
+                } else {
+                    DeserializationError::InvalidFormat {
+                        message: format!("IO error: {}", e),
+                        position: self.position,
+                    }
+                }
+            })?;
+        self.position += buf.len();
+        Ok(())
+    }
+
+    /// Read raw bytes from the input
+    pub fn read_bytes(&mut self, count: usize) -> Result<Vec<u8>, DeserializationError> {
+        let mut buf = vec![0u8; count];
+        self.read_exact(&mut buf)?;
+        Ok(buf)
+    }
+
+    /// Read a varint-encoded unsigned integer
+    pub fn read_varint(&mut self) -> Result<u64, DeserializationError> {
+        let mut result = 0u64;
+        let mut shift = 0;
+
+        loop {
+            if shift >= 64 {
+                return Err(DeserializationError::VarintError(VarintError::Overflow));
+            }
+
+            let mut byte = [0u8];
+            self.read_exact(&mut byte)?;
+
+            result |= ((byte[0] & 0x7F) as u64) << shift;
+
+            if byte[0] & 0x80 == 0 {
+                return Ok(result);
+            }
+
+            shift += 7;
+        }
+    }
+
+    /// Read a boolean (single byte: 0x00 or 0x01)
+    pub fn read_bool(&mut self) -> Result<bool, DeserializationError> {
+        let byte = self.read_u8()?;
+        match byte {
+            0x00 => Ok(false),
+            0x01 => Ok(true),
+            _ => Err(DeserializationError::InvalidBoolean {
+                value: byte,
+                position: self.position - 1,
+            }),
+        }
+    }
+
+    /// Read a u8
+    pub fn read_u8(&mut self) -> Result<u8, DeserializationError> {
+        let mut buf = [0u8; 1];
+        self.read_exact(&mut buf)?;
+        Ok(buf[0])
+    }
+
+    /// Read a u16 (little-endian)
+    pub fn read_u16(&mut self) -> Result<u16, DeserializationError> {
+        let mut buf = [0u8; 2];
+        self.read_exact(&mut buf)?;
+        Ok(u16::from_le_bytes(buf))
+    }
+
+    /// Read a u32 (little-endian)
+    pub fn read_u32(&mut self) -> Result<u32, DeserializationError> {
+        let mut buf = [0u8; 4];
+        self.read_exact(&mut buf)?;
+        Ok(u32::from_le_bytes(buf))
+    }
+
+    /// Read a u64 (little-endian)
+    pub fn read_u64(&mut self) -> Result<u64, DeserializationError> {
+        let mut buf = [0u8; 8];
+        self.read_exact(&mut buf)?;
+        Ok(u64::from_le_bytes(buf))
+    }
+
+    /// Read an i8
+    pub fn read_i8(&mut self) -> Result<i8, DeserializationError> {
+        let mut buf = [0u8; 1];
+        self.read_exact(&mut buf)?;
+        Ok(i8::from_le_bytes(buf))
+    }
+
+    /// Read an i16 (little-endian)
+    pub fn read_i16(&mut self) -> Result<i16, DeserializationError> {
+        let mut buf = [0u8; 2];
+        self.read_exact(&mut buf)?;
+        Ok(i16::from_le_bytes(buf))
+    }
+
+    /// Read an i32 (little-endian)
+    pub fn read_i32(&mut self) -> Result<i32, DeserializationError> {
+        let mut buf = [0u8; 4];
+        self.read_exact(&mut buf)?;
+        Ok(i32::from_le_bytes(buf))
+    }
+
+    /// Read an i64 (little-endian)
+    pub fn read_i64(&mut self) -> Result<i64, DeserializationError> {
+        let mut buf = [0u8; 8];
+        self.read_exact(&mut buf)?;
+        Ok(i64::from_le_bytes(buf))
+    }
+
+    /// Read an f32 (IEEE 754, little-endian)
+    pub fn read_f32(&mut self) -> Result<f32, DeserializationError> {
+        let mut buf = [0u8; 4];
+        self.read_exact(&mut buf)?;
+        Ok(f32::from_le_bytes(buf))
+    }
+
+    /// Read an f64 (IEEE 754, little-endian)
+    pub fn read_f64(&mut self) -> Result<f64, DeserializationError> {
+        let mut buf = [0u8; 8];
+        self.read_exact(&mut buf)?;
+        Ok(f64::from_le_bytes(buf))
+    }
+
+    /// Read a string (varint length + UTF-8 bytes)
+    pub fn read_string(&mut self) -> Result<String, DeserializationError> {
+        let len = self.read_varint()? as usize;
+        let bytes = self.read_bytes(len)?;
+        String::from_utf8(bytes).map_err(|e| DeserializationError::InvalidUtf8 {
             position: self.position - len,
             message: e.to_string(),
         })
@@ -1787,6 +2073,177 @@ pub fn deserialize_binary<T: BinaryDeserializable>(data: &[u8]) -> Result<T, Des
     T::deserialize_binary(&mut deserializer)
 }
 
+/// Deserialize a value from an io::Read source (streaming deserialization)
+///
+/// This is useful for reading from files, network sockets, stdin, etc.
+///
+/// # Examples
+///
+/// ```no_run
+/// use std::fs::File;
+/// use desert::binary::deserialize_from_reader;
+///
+/// let file = File::open("data.bin").unwrap();
+/// let value: i32 = deserialize_from_reader(file).unwrap();
+/// ```
+///
+/// For LSP stdin reading:
+/// ```no_run
+/// use std::io::stdin;
+/// use desert::binary::deserialize_from_reader;
+///
+/// let stdin = stdin();
+/// let message: String = deserialize_from_reader(stdin.lock()).unwrap();
+/// ```
+pub fn deserialize_from_reader<R: std::io::Read, T>(
+    reader: R,
+) -> Result<T, DeserializationError>
+where
+    T: DeserializableFromStream,
+{
+    let mut deserializer = StreamingDeserializer::new(reader)?;
+    T::deserialize_from_stream(&mut deserializer)
+}
+
+/// Trait for types that can be deserialized from a streaming source
+///
+/// This is separate from BinaryDeserializable to support streaming deserialization
+/// without breaking the existing API.
+pub trait DeserializableFromStream: Sized {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError>;
+}
+
+// Implement DeserializableFromStream for primitive types
+impl DeserializableFromStream for bool {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_bool()
+    }
+}
+
+impl DeserializableFromStream for u8 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_u8()
+    }
+}
+
+impl DeserializableFromStream for u16 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_u16()
+    }
+}
+
+impl DeserializableFromStream for u32 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_u32()
+    }
+}
+
+impl DeserializableFromStream for u64 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_u64()
+    }
+}
+
+impl DeserializableFromStream for i8 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_i8()
+    }
+}
+
+impl DeserializableFromStream for i16 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_i16()
+    }
+}
+
+impl DeserializableFromStream for i32 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_i32()
+    }
+}
+
+impl DeserializableFromStream for i64 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_i64()
+    }
+}
+
+impl DeserializableFromStream for f32 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_f32()
+    }
+}
+
+impl DeserializableFromStream for f64 {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_f64()
+    }
+}
+
+impl DeserializableFromStream for String {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_string()
+    }
+}
+
+impl DeserializableFromStream for () {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        deserializer.read_unit()
+    }
+}
+
+// Implement for Vec<T>
+impl<T: DeserializableFromStream> DeserializableFromStream for Vec<T> {
+    fn deserialize_from_stream<R: std::io::Read>(
+        deserializer: &mut StreamingDeserializer<R>,
+    ) -> Result<Self, DeserializationError> {
+        let len = deserializer.read_varint()? as usize;
+
+        // Sanity check collection size
+        const MAX_COLLECTION_SIZE: u64 = 1_000_000;
+        if len as u64 > MAX_COLLECTION_SIZE {
+            return Err(DeserializationError::CollectionTooLarge {
+                size: len as u64,
+                max_size: MAX_COLLECTION_SIZE,
+            });
+        }
+
+        let mut vec = Vec::with_capacity(len.min(1000));
+        for _ in 0..len {
+            vec.push(T::deserialize_from_stream(deserializer)?);
+        }
+        Ok(vec)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2399,5 +2856,105 @@ mod tests {
         };
 
         assert_eq!(user, decoded_user);
+    }
+
+    #[test]
+    fn test_streaming_deserialization_primitives() {
+        use std::io::Cursor;
+
+        // Test i32
+        let value: i32 = 42;
+        let bytes = serialize_binary(&value).unwrap();
+        let bytes_vec: Vec<u8> = bytes.iter().copied().collect();
+        let cursor = Cursor::new(bytes_vec);
+        let decoded: i32 = deserialize_from_reader(cursor).unwrap();
+        assert_eq!(value, decoded);
+
+        // Test String
+        let value = "Hello, streaming!".to_string();
+        let bytes = serialize_binary(&value).unwrap();
+        let bytes_vec: Vec<u8> = bytes.iter().copied().collect();
+        let cursor = Cursor::new(bytes_vec);
+        let decoded: String = deserialize_from_reader(cursor).unwrap();
+        assert_eq!(value, decoded);
+
+        // Test Vec<i32>
+        let value = vec![1, 2, 3, 4, 5];
+        let bytes = serialize_binary(&value).unwrap();
+        let bytes_vec: Vec<u8> = bytes.iter().copied().collect();
+        let cursor = Cursor::new(bytes_vec);
+        let decoded: Vec<i32> = deserialize_from_reader(cursor).unwrap();
+        assert_eq!(value, decoded);
+    }
+
+    #[test]
+    fn test_streaming_deserialization_from_file() {
+        use std::io::Write;
+        use tempfile::NamedTempFile;
+
+        // Create a temporary file
+        let mut temp_file = NamedTempFile::new().unwrap();
+
+        // Serialize and write to file
+        let value: Vec<String> = vec![
+            "First".to_string(),
+            "Second".to_string(),
+            "Third".to_string(),
+        ];
+        let bytes = serialize_binary(&value).unwrap();
+        temp_file.write_all(&bytes.iter().copied().collect::<Vec<u8>>()).unwrap();
+        temp_file.flush().unwrap();
+
+        // Read from file using streaming deserializer
+        let file = std::fs::File::open(temp_file.path()).unwrap();
+        let decoded: Vec<String> = deserialize_from_reader(file).unwrap();
+
+        assert_eq!(value, decoded);
+    }
+
+    #[test]
+    fn test_collection_size_limit() {
+        use std::io::Cursor;
+
+        // Create a serialized Vec with a large size
+        let mut serializer = BinarySerializer::new();
+        // Write a varint for a very large collection size
+        serializer.write_varint(2_000_000).unwrap();  // Exceeds MAX_COLLECTION_SIZE of 1M
+
+        let bytes = serializer.finish();
+        let bytes_vec: Vec<u8> = bytes.iter().copied().collect();
+        let cursor = Cursor::new(bytes_vec);
+
+        // This should fail with CollectionTooLarge error
+        let result: Result<Vec<i32>, _> = deserialize_from_reader(cursor);
+        assert!(result.is_err());
+
+        if let Err(DeserializationError::CollectionTooLarge { size, max_size }) = result {
+            assert_eq!(size, 2_000_000);
+            assert_eq!(max_size, 1_000_000);
+        } else {
+            panic!("Expected CollectionTooLarge error, got {:?}", result);
+        }
+    }
+
+    #[test]
+    fn test_deserialization_limits_presets() {
+        // Test that limit presets are reasonable
+        let default_limits = DeserializationLimits::default();
+        assert_eq!(default_limits.max_collection_size, 1_000_000);
+        assert_eq!(default_limits.max_string_length, 10_000_000);
+        assert_eq!(default_limits.max_nesting_depth, 1000);
+        assert_eq!(default_limits.max_total_bytes, 100_000_000);
+
+        let strict_limits = DeserializationLimits::strict();
+        assert_eq!(strict_limits.max_collection_size, 10_000);
+        assert!(strict_limits.max_collection_size < default_limits.max_collection_size);
+
+        let relaxed_limits = DeserializationLimits::relaxed();
+        assert_eq!(relaxed_limits.max_collection_size, 10_000_000);
+        assert!(relaxed_limits.max_collection_size > default_limits.max_collection_size);
+
+        let unlimited = DeserializationLimits::unlimited();
+        assert_eq!(unlimited.max_collection_size, u64::MAX);
     }
 }

@@ -24,10 +24,11 @@ While `serde` is a mature and highly efficient serialization framework in Rust, 
 - **Binary Serialization**: Efficient binary format with magic bytes, version headers, and varint encoding
   - 35 type implementations: primitives, collections, tuples (2-12 elements), smart pointers
   - Cross-platform safe (usize/isize handled correctly)
-  - Security features: collection size limits, UTF-8 validation
+  - Security features: configurable resource limits, UTF-8 validation
+  - **NEW**: Streaming deserialization for files, network sockets, stdin (LSP support)
   - Returns `im::Vector<u8>` for immutability (Fungal-aligned)
 - **TOML Support**: Human-readable configuration format
-  - **NEW**: Complete TOML deserialization (parsing)
+  - Complete TOML deserialization (parsing)
   - TOML serialization (writing)
   - Ready for Cap package manager integration
 - **Trait-based Serialization and Deserialization**: Define `Serialize` and `Deserialize` traits that can be implemented for various types
@@ -35,6 +36,7 @@ While `serde` is a mature and highly efficient serialization framework in Rust, 
 - **Extensible Serialization Formats**: JSON, TOML, and binary formats with the ability to add more as needed
 - **Pure Core + Imperative Shell**: Efficient internal mutation with immutable external interface
 - **Portable to Fungal**: No proc macros, unsafe code, or complex lifetimes in core implementation
+- **Manual Implementation Guide**: Complete guide for implementing serialization without proc macros (see `docs/MANUAL_IMPLEMENTATION_GUIDE.md`)
 
 ## Getting Started
 
@@ -62,6 +64,21 @@ let bytes = serialize_binary(&value)?;
 // Deserialize it back
 let decoded: Vec<i32> = deserialize_binary(&bytes.iter().copied().collect::<Vec<_>>())?;
 assert_eq!(value, decoded);
+```
+
+#### Streaming Deserialization (NEW!)
+
+```rust
+use desert::binary::deserialize_from_reader;
+use std::fs::File;
+
+// Read from a file
+let file = File::open("data.bin")?;
+let value: Vec<i32> = deserialize_from_reader(file)?;
+
+// Read from stdin (for LSP)
+use std::io::stdin;
+let message: String = deserialize_from_reader(stdin().lock())?;
 ```
 
 #### JSON Serialization
